@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="hi-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Parchhai</title>
+<meta name="claude:search" content="Parchhai is a small arcade game in Hinglish where you collect lamps while dodging shadows that replay your own earlier paths. Play by dragging or with arrow keys. Indigo night field with marigold lamps.">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;--bg:#e9e6f5;--ink:#211a45;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#15102e;--ink:#eeeaff}}
+:root[data-theme=dark]{--bg:#15102e;--ink:#eeeaff}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Baloo 2',system-ui,sans-serif;text-align:center}
+main{width:min(92vw,420px,60vh);min-width:260px;margin:0 auto;padding:12px 0}
+h1{margin:0;font-size:2.4rem;font-weight:800}
+p{margin:4px 0 10px}
+canvas{width:100%;aspect-ratio:3/4;border-radius:18px;touch-action:none;display:block;cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+<h1>Parchhai</h1>
+<p id="score">Diye: 0. Best: 0</p>
+<canvas id="c" width="720" height="960" tabindex="0" aria-label="Game field"></canvas>
+<p>Ungli ya mouse se drag karo, ya arrow keys dabao. Har diye ke baad aapka pichhla raasta ek parchhai ban jaata hai. Usse bacho.</p>
+</main>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d');x.scale(2,2);
+let best=0;try{best=+localStorage.getItem('parchhai')||0}catch(e){}
+let me,lamp,path,ghosts,score,state='start',target=null,keys={};
+function place(){do{lamp={x:30+Math.random()*300,y:30+Math.random()*420}}while(Math.hypot(lamp.x-me.x,lamp.y-me.y)<140)}
+function reset(){me={x:180,y:400};path=[];ghosts=[];score=0;target=null;place();label()}
+function label(){document.getElementById('score').textContent=`Diye: ${score}. Best: ${best}`}
+function at(g){const n=g.p.length-1,k=g.t%(2*n||1);return g.p[k>n?2*n-k:k]}
+function dot(p,r,col,glow){x.shadowColor=col;x.shadowBlur=glow;x.fillStyle=col;x.beginPath();x.arc(p.x,p.y,r,0,7);x.fill();x.shadowBlur=0}
+function step(){
+ let dx=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0),dy=(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0);
+ if(dx||dy)target=null;else if(target){dx=target.x-me.x;dy=target.y-me.y}
+ const d=Math.hypot(dx,dy),s=target?Math.min(3.4,d):3.4;
+ if(d>0.1){me.x=Math.max(10,Math.min(350,me.x+dx/d*s));me.y=Math.max(10,Math.min(470,me.y+dy/d*s))}
+ path.push({x:me.x,y:me.y});
+ for(const g of ghosts){g.age++;g.t++;const q=at(g);
+  if(g.age>75&&Math.hypot(q.x-me.x,q.y-me.y)<16){state='over';if(score>best){best=score;try{localStorage.setItem('parchhai',best)}catch(e){}}label()}}
+ if(state==='play'&&Math.hypot(lamp.x-me.x,lamp.y-me.y)<20){
+  score++;ghosts.push({p:path,t:0,age:0});if(ghosts.length>9)ghosts.shift();path=[];place();label()}
+}
+function draw(){
+ x.fillStyle='#211a45';x.fillRect(0,0,360,480);
+ for(const g of ghosts){x.globalAlpha=g.age>75?1:.3;
+  for(let i=8;i>0;i-=2)dot(at({p:g.p,t:Math.max(0,g.t-i)}),9-i*.6,'#4d418c',0);
+  const q=at(g);dot(q,10,'#8f7ee8',14);dot({x:q.x-3,y:q.y-2},2,'#211a45',0);dot({x:q.x+3,y:q.y-2},2,'#211a45',0)}
+ x.globalAlpha=1;
+ x.fillStyle='#c4562f';x.beginPath();x.arc(lamp.x,lamp.y,11,0,Math.PI);x.fill();
+ dot({x:lamp.x,y:lamp.y-6},5+Math.sin(Date.now()/120),'#ffc53d',22);
+ dot(me,9,'#fff6d6',20);
+ if(state!=='play'){x.fillStyle='rgba(20,14,45,.75)';x.fillRect(0,0,360,480);x.fillStyle='#fff6d6';x.textAlign='center';
+  x.font="800 30px 'Baloo 2',sans-serif";x.fillText(state==='start'?'Diye ikattha karo':'Parchhai ne pakad liya',180,220);
+  x.font="500 18px 'Baloo 2',sans-serif";x.fillText(state==='start'?'Shuru karne ke liye tap karo':`${score} diye. Phir khelne ke liye tap karo`,180,258)}
+}
+let last=0,acc=0,overAt=0;
+function loop(t){acc+=Math.min(100,t-last);last=t;
+ while(acc>16.67){acc-=16.67;if(state==='play'){step();if(state==='over')overAt=Date.now()}}
+ draw();requestAnimationFrame(loop)}
+function start(){if(state!=='play'&&Date.now()-overAt>500){reset();state='play'}}
+function point(e){const r=c.getBoundingClientRect();target={x:(e.clientX-r.left)/r.width*360,y:(e.clientY-r.top)/r.height*480}}
+c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);if(state!=='play')start();else point(e)};
+c.onpointermove=e=>{if(state==='play'&&(e.buttons||e.pointerType==='mouse'))point(e)};
+onkeydown=e=>{if(e.key.startsWith('Arrow')||e.key===' '||e.key==='Enter'){e.preventDefault();keys[e.key]=1;start()}};
+onkeyup=e=>delete keys[e.key];onblur=()=>keys={};
+reset();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
